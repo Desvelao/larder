@@ -1,0 +1,14 @@
+# A "file" step type: the script writes one file to $SB_OUTPUT, and the runner
+# names it, adds a checksum, and applies verify and retention.
+#   - {name: Docs, type: "custom:folder-archive", dest: Archives/,
+#      params: {folder: /srv/data/documents, name: documents}, retention: {keep_last: 5}}
+version: 1
+title: Archive a folder
+description: Packs a folder into one compressed archive
+kind: file
+params:
+  - {name: folder, label: Folder on the server, type: folder, required: true}
+  - {name: name, label: Archive name, type: text, default: archive, pattern: "[A-Za-z0-9_-]+"}
+output: {name: "${name}", ext: .tar.gz}
+run: backup.sh
+estimate: estimate.sh

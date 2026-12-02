@@ -1,0 +1,70 @@
+# Example template for Paperless-ngx with PostgreSQL. Copy it to
+# config/templates/ in the data folder (DATA_DIR, /srv/data by default) and
+# adapt it. With the default SQLite database, replace the postgres_dump step
+# with a sqlite_snapshot of data/db.sqlite3. Folder defaults without a leading
+# "/" are inside the data folder.
+template: 1
+name: Paperless-ngx
+description: Stops the web server, dumps the database, copies documents
+
+fields:
+  - id: drive
+    label: Backup drive
+    type: drive
+  - id: app_container
+    label: Paperless web server container
+    type: container
+    default: paperless-webserver
+  - id: db_container
+    label: Database container
+    type: container
+    default: paperless-db
+  - id: database
+    label: Database name
+    type: database
+    default: paperless
+  - id: media
+    label: Paperless media folder
+    type: folder
+    default: paperless/media
+  - id: data
+    label: Paperless data folder
+    type: folder
+    default: paperless/data
+
+plan:
+  version: 1
+  name: Paperless backup
+  target:
+    trusted_drives:
+      - ${drive}
+  checks:
+    min_free_after: 10GB
+    stop_on_error: true
+  steps:
+    # Always started again, even if a later step fails.
+    - name: Stop Paperless
+      type: container_stop
+      container: ${app_container}
+    - name: Database
+      type: postgres_dump
+      container: ${db_container}
+      database: ${database}
+      dest: Databases/paperless/
+      retention:
+        keep_last: 6
+        keep_monthly: 12
+    - name: Documents
+      type: copy
+      source: ${media}
+      dest: Paperless/media/
+    - name: Application data
+      type: copy
+      source: ${data}
+      dest: Paperless/data/
+    - name: Start Paperless
+      type: container_start
+      container: ${app_container}
+    - name: Verify copies
+      type: verify
+      sample_files: 200

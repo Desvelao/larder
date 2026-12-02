@@ -1,0 +1,47 @@
+# Backup plan — steps run top to bottom, one at a time.
+version: 1
+name: Monthly USB backup
+
+target:
+  # Names of trusted drives (see "Trusted devices"). Add more after trusting
+  # them, for example: [larder, larder-offsite]
+  trusted_drives: [larder]
+  root: /
+
+# Optional automation (remove the "#" to use):
+# remind_after_days: 30     # remind in the panel when this plan is overdue
+# plug_and_go:              # start by itself when the drive is plugged in
+#   drives: [larder]
+#   eject: on_success       # on_success, always or never
+
+checks:
+  min_free_after: 20GB
+  stop_on_error: true
+
+# Delete the steps you don't need: every source folder must exist.
+steps:
+  # To back up a database, remove the "#" and set your container and database.
+  # Use "type: mysql_dump" for MySQL or MariaDB. For Immich, Nextcloud or
+  # Paperless-ngx, start from the example templates instead.
+  # - name: App database
+  #   type: postgres_dump
+  #   container: my_postgres
+  #   database: app
+  #   dest: Databases/app/
+  #   # Every dump is kept. To delete older ones from the drive, remove the "#":
+  #   # retention: { keep_last: 6, keep_monthly: 12 }
+
+  - name: Documents
+    type: copy
+    source: /srv/data/documents
+    dest: Documents/
+    exclude: ["*.tmp", ".Trash-*"]
+
+  - name: Other files
+    type: copy
+    source: /srv/data/other
+    dest: Other/
+
+  - name: Verify copies
+    type: verify
+    sample_files: 200

@@ -1,0 +1,11 @@
+* text=auto eol=lf
+# CSV writers use CRLF (RFC 4180); keep tasks.csv byte-for-byte.
+*.csv -text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary

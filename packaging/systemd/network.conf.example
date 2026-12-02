@@ -1,0 +1,9 @@
+# Opt-in: gives the runner a network, for custom step types with "network: true".
+# The runner is root and can reach Docker, so with this it is no longer cut off
+# from other machines. Leave it out unless a step type needs it.
+#   sudo install -D -m 0644 network.conf.example \
+#     /etc/systemd/system/larder-runner.service.d/network.conf
+#   sudo systemctl daemon-reload && sudo systemctl restart larder-runner
+[Service]
+PrivateNetwork=no
+RestrictAddressFamilies=

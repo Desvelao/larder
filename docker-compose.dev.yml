@@ -1,0 +1,145 @@
+# Development stack. Use ./dev.sh, which sets UID, GID and DOCKER_GID.
+name: ${APP_SLUG:?run through ./dev.sh}-dev
+
+x-go: &go
+  build: { context: ., dockerfile: docker/dev.Dockerfile }
+  image: ${APP_SLUG}-dev-go
+  user: "${DEV_UID}:${DEV_GID}"
+  working_dir: /src
+  volumes: &govolumes
+    - .:/src
+    - gomod:/cache/go
+    - gocache:/cache/build
+
+services:
+  tools:
+    <<: *go
+    profiles: [tools]
+    group_add: ["${DOCKER_GID}"]
+    environment:
+      GOFLAGS: ${GOFLAGS}
+      TEST_DOCKER_SOCKET: /var/run/docker.sock
+      TEST_POSTGRES_CONTAINER: immich_postgres
+      TEST_MARIADB_CONTAINER: serverdev_mariadb
+      # The same servers through their sockets, as if they ran on the host.
+      TEST_HOST_POSTGRES_SOCKET: /run/host-postgresql
+      TEST_HOST_MARIADB_SOCKET: /run/host-mysqld/mysqld.sock
+    volumes:
+      - .:/src
+      - gomod:/cache/go
+      - gocache:/cache/build
+      - pgsocket:/run/host-postgresql
+      - mariadbsocket:/run/host-mysqld
+      # Gives access to the host Docker daemon (needed to test database dumps).
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  # The runner has no network, so modules are fetched before it starts.
+  deps:
+    <<: *go
+    command: ["go", "mod", "download"]
+    environment:
+      GOFLAGS: ${GOFLAGS}
+
+  runner:
+    <<: *go
+    depends_on:
+      deps: { condition: service_completed_successfully }
+    command: ["go", "run", "./cmd/runner"]
+    labels: ["${APP_SLUG}.protected=true"]
+    network_mode: none
+    group_add: ["${DOCKER_GID}"]
+    environment:
+      GOFLAGS: ${GOFLAGS}
+      DATA_DIR: ${DATA_DIR:-/srv/data}
+      # A test folder outside the data folder; "SOURCE_DIRS= ./dev.sh up" turns it off.
+      SOURCE_DIRS: ${SOURCE_DIRS-/srv/sources}
+      RUNNER_SOCKET: /run/${APP_SLUG}/runner.sock
+      DRIVE_BACKEND: fake
+      FAKE_DRIVES_DIR: /dev-drives
+      COPY_BWLIMIT_KBPS: "${COPY_BWLIMIT_KBPS:-0}"
+      # Lists the stand-in database as a server on the host ("server: dev-postgres").
+      DATABASES_FILE: ${DATA_DIR:-/srv/data}/config/databases.yaml
+    volumes:
+      - .:/src
+      - gomod:/cache/go
+      - gocache:/cache/build
+      - ./.dev/data:${DATA_DIR:-/srv/data}
+      - ./.dev/sources:/srv/sources:ro
+      - ./.dev/drives:/dev-drives
+      - ./.dev/run:/run/${APP_SLUG}
+      - /var/run/docker.sock:/var/run/docker.sock
+      - pgsocket:/run/host-postgresql
+
+  panel:
+    <<: *go
+    command: ["go", "run", "./cmd/panel"]
+    labels: ["${APP_SLUG}.protected=true"]
+    environment:
+      GOFLAGS: ${GOFLAGS}
+      DATA_DIR: ${DATA_DIR:-/srv/data}
+      PANEL_LISTEN: ":8080"
+      PANEL_TLS: "off"
+      # Dev only: requests arrive from Docker bridge addresses.
+      LAN_SUBNETS: "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+      RUNNER_SOCKET: /run/${APP_SLUG}/runner.sock
+    volumes:
+      - .:/src
+      - gomod:/cache/go
+      - gocache:/cache/build
+      - ./.dev/data/config/plans:${DATA_DIR:-/srv/data}/config/plans
+      - ./.dev/data/config/templates:${DATA_DIR:-/srv/data}/config/templates
+      - ./.dev/data/config/schedules:${DATA_DIR:-/srv/data}/config/schedules
+      - ./.dev/data/config/panel:${DATA_DIR:-/srv/data}/config/panel
+      - ./.dev/run:/run/${APP_SLUG}
+    ports: ["127.0.0.1:${PANEL_PORT:-8080}:8080"]
+    depends_on: [runner]
+
+  web:
+    image: node:22-alpine
+    user: "${DEV_UID}:${DEV_GID}"
+    working_dir: /src/web
+    command: ["sh", "-c", "./deps.sh && npm run dev"]
+    environment:
+      HOME: /tmp
+      API_TARGET: http://panel:8080
+      APP_NAME: ${APP_NAME}
+    volumes:
+      - .:/src
+    ports: ["127.0.0.1:${WEB_PORT:-5173}:5173"]
+
+  # Stands in for the Immich database; the e2e test dumps it.
+  postgres:
+    image: postgres:16-alpine
+    container_name: immich_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: immich
+    volumes:
+      - ./dev/postgres-seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+      # Shared with the runner and tests, which reach it as a server on the host.
+      - pgsocket:/var/run/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "immich"]
+      interval: 2s
+      retries: 30
+
+  mariadb:
+    image: mariadb:11
+    container_name: serverdev_mariadb
+    profiles: [mariadb, tools]
+    environment:
+      MARIADB_ROOT_PASSWORD: rootpw
+      MARIADB_DATABASE: appdb
+    volumes:
+      - mariadbsocket:/run/mysqld
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  gomod:
+  gocache:
+  pgsocket:
+  mariadbsocket:

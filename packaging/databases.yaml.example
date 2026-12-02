@@ -1,0 +1,38 @@
+# Database servers that run on this machine rather than in Docker. Plans dump
+# them with a postgres_dump or mysql_dump step that names the server instead of
+# a container:
+#
+#   - {name: App database, type: postgres_dump, server: main, database: app, dest: Databases/}
+#
+# Only the runner reads this file; the panel never sees it. Install it as root,
+# not writable by others:
+#   sudo install -m 0644 -o root -g root databases.yaml.example /etc/larder/databases.yaml
+# then edit it. Changes apply to the next run; no restart is needed. The dump
+# tools (pg_dump, mariadb-dump or mysqldump) are the server's own, from PATH.
+servers:
+  # PostgreSQL. socket is the folder that holds its socket. With os_user the dump
+  # runs as that system user, which Postgres accepts without a password (peer
+  # authentication), as with "sudo -u postgres pg_dump".
+  main:
+    type: postgres
+    socket: /run/postgresql
+    os_user: postgres
+    # Optional: a database user and a file holding its password (mode 600,
+    # owned by root), instead of os_user.
+    # user: backup
+    # password_file: /etc/larder/secrets/main
+    # Optional: restore tests load the dump into a temporary container of this
+    # image, which must already be on the server (docker pull postgres:16).
+    # Use the same major version as pg_dump. Without it, restore tests check
+    # that the dump is complete but do not load it.
+    # test_image: postgres:16
+
+  # MariaDB or MySQL. socket is the socket file. Without user and password_file
+  # the dump runs as the database's root user, which MariaDB lets the system's
+  # root in over the socket (unix_socket authentication).
+  # shop:
+  #   type: mysql
+  #   socket: /run/mysqld/mysqld.sock
+  #   user: backup
+  #   password_file: /etc/larder/secrets/shop
+  #   test_image: mariadb:11

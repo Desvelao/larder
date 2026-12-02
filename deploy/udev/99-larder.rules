@@ -1,0 +1,6 @@
+# USB drives are never mounted automatically. Only the backup runner mounts
+# them, and only after their file-system UUID is on the trusted list.
+SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{UDISKS_AUTO}="0"
+# Mount them under /media/<label> on every distribution (Fedora would otherwise
+# use /run/media/root), where the runner looks for them.
+SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{UDISKS_FILESYSTEM_SHARED}="1"

@@ -1,0 +1,28 @@
+# Backup plan — steps run top to bottom, one at a time.
+version: 1
+name: Documents only
+
+target:
+  trusted_drives: [larder]
+  root: /
+
+# Optional automation (remove the "#" to use):
+# remind_after_days: 30     # remind in the panel when this plan is overdue
+# plug_and_go:              # start by itself when the drive is plugged in
+#   drives: [larder]
+#   eject: on_success       # on_success, always or never
+
+checks:
+  min_free_after: 5GB
+  stop_on_error: true
+
+steps:
+  - name: Documents
+    type: copy
+    source: /srv/data/documents
+    dest: Documents/
+    exclude: ["*.tmp", ".Trash-*"]
+
+  - name: Verify copies
+    type: verify
+    sample_files: 100

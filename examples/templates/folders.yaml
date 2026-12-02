@@ -1,0 +1,53 @@
+# Example template for a plain folder. Copy it to config/templates/ in the data
+# folder (DATA_DIR, /srv/data by default) and adapt it. Add "snapshot: true" to
+# the copy step to keep a dated folder per run (the drive then needs hard links:
+# ext4, NTFS, btrfs or xfs). Folder defaults without a leading "/" are inside
+# the data folder.
+template: 1
+name: Plain folder
+description: Copies one folder and verifies the copy
+
+fields:
+  - id: title
+    label: Plan name
+    type: text
+    default: Folder backup
+    max_length: 80
+  - id: drive
+    label: Backup drive
+    type: drive
+  - id: source
+    label: Folder on the server
+    type: folder
+    default: documents
+  - id: dest
+    label: Folder on the drive
+    type: text
+    default: Documents
+    pattern: '[^/\\.][^/\\]*(/[^/\\.][^/\\]*)*'
+    message: Use a folder path such as Backups/Documents, without a leading "/" or names starting with a dot
+  - id: sample
+    label: Files to verify
+    type: number
+    default: 100
+    min: 1
+    max: 100000
+
+plan:
+  version: 1
+  name: ${title}
+  target:
+    trusted_drives:
+      - ${drive}
+  checks:
+    min_free_after: 5GB
+    stop_on_error: true
+  steps:
+    - name: Files
+      type: copy
+      source: ${source}
+      dest: ${dest}
+      exclude: ["*.tmp", ".Trash-*"]
+    - name: Verify copies
+      type: verify
+      sample_files: ${sample}

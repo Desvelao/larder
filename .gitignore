@@ -1,0 +1,32 @@
+.dev/
+.demo/
+web/node_modules/
+web/dist/
+internal/webui/dist/*
+!internal/webui/dist/index.html
+# Settings and passwords, such as deploy/.env and deploy/immich/.env. The
+# examples (.env.example, example.env) stay tracked.
+.env
+.env.*
+!.env.example
+/dist/
+
+# Added by git-repo-prep
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+coverage/
+/bin/
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
+
+# Local working files, not published.
+/tasks.csv
+/PLAN.md

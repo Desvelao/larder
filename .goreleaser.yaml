@@ -1,0 +1,132 @@
+# Release artefacts: tarballs, .deb and .rpm for linux/amd64 and linux/arm64.
+# Run through ./dev.sh release, which builds the web app first and puts it in
+# internal/webui/dist of a scratch copy. Docker images are built from
+# docker/*.Dockerfile by the same command, not here.
+version: 2
+# The app's name comes from app.env through ./dev.sh release (APP_NAME). Installed
+# files below spell it out; ./dev.sh lint checks that they agree.
+project_name: larder
+
+builds:
+  - &build
+    id: panel
+    main: ./cmd/panel
+    binary: larder-panel
+    env: [CGO_ENABLED=0]
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath, -buildvcs=false]
+    ldflags: ["-s -w -X server-backup/internal/version.Name={{ .Env.APP_NAME }} -X server-backup/internal/version.Version={{ .Version }}"]
+  - <<: *build
+    id: runner
+    main: ./cmd/runner
+    binary: larder-runner
+
+archives:
+  - id: tarball
+    ids: [panel, runner]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    wrap_in_directory: true
+    # Listed one by one so that local settings such as deploy/.env are never
+    # packed.
+    files:
+      - README.md
+      - LICENSE
+      - docs/quickstart.md
+      - docs/custom-step-types.md
+      - docs/user-manual/*.md
+      - plans/*.yaml
+      - examples/**/*
+      - packaging/*
+      - packaging/**/*
+      - deploy/.env.example
+      - deploy/INSTALL.md
+      - deploy/RESTORE.md
+      - deploy/install-host.sh
+      - deploy/compose*.yml
+      - deploy/custom-runner/Dockerfile
+      - deploy/immich/docker-compose.yml
+      - deploy/immich/example.env
+      - deploy/portainer/docker-compose.yml
+      - deploy/udev/*.rules
+
+nfpms:
+  - id: packages
+    ids: [panel, runner]
+    package_name: larder
+    formats: [deb, rpm]
+    file_name_template: "{{ .ConventionalFileName }}"
+    bindir: /usr/bin
+    homepage: https://github.com/OWNER/larder
+    maintainer: Larder maintainers
+    description: |-
+      LAN-only web panel that copies server data to trusted USB drives.
+      Backup plans are YAML files; the privileged runner and the unprivileged
+      panel run as systemd services.
+    license: MIT
+    section: admin
+    priority: optional
+    contents:
+      - src: packaging/systemd/larder-runner.service
+        dst: /usr/lib/systemd/system/larder-runner.service
+      - src: packaging/systemd/larder-panel.service
+        dst: /usr/lib/systemd/system/larder-panel.service
+      - src: packaging/systemd/network.conf.example
+        dst: /usr/share/larder/network.conf.example
+      - src: packaging/databases.yaml.example
+        dst: /usr/share/larder/databases.yaml.example
+      - src: deploy/udev/99-larder.rules
+        dst: /usr/lib/udev/rules.d/99-larder.rules
+      - src: packaging/larder.env
+        dst: /etc/larder/larder.env
+        type: config|noreplace
+        file_info: { mode: 0640 }
+      - src: packaging/larder-setup
+        dst: /usr/sbin/larder-setup
+        file_info: { mode: 0755 }
+      - src: packaging/larder-admin
+        dst: /usr/sbin/larder-admin
+        file_info: { mode: 0755 }
+      - src: packaging/setup-data-dir.sh
+        dst: /usr/share/larder/setup-data-dir.sh
+        file_info: { mode: 0755 }
+      - src: plans/
+        dst: /usr/share/larder/plans
+      - src: examples/
+        dst: /usr/share/larder/examples
+      - src: README.md
+        dst: /usr/share/doc/larder/README.md
+      - src: docs/custom-step-types.md
+        dst: /usr/share/doc/larder/custom-step-types.md
+      - src: deploy/INSTALL.md
+        dst: /usr/share/doc/larder/INSTALL.md
+      - src: deploy/RESTORE.md
+        dst: /usr/share/doc/larder/RESTORE.md
+    scripts:
+      postinstall: packaging/scripts/postinstall.sh
+      preremove: packaging/scripts/preremove.sh
+      postremove: packaging/scripts/postremove.sh
+    dependencies: [rsync, smartmontools, udisks2, cryptsetup]
+    overrides:
+      deb:
+        dependencies: [rsync, smartmontools, udisks2, cryptsetup, exfatprogs, ntfs-3g, adduser | passwd]
+        recommends: [avahi-daemon, bash, curl, jq]
+        suggests: [docker.io | docker-ce]
+      rpm:
+        dependencies: [rsync, smartmontools, udisks2, cryptsetup, shadow-utils, util-linux]
+        # From EPEL on RHEL and its rebuilds.
+        recommends: [exfatprogs, ntfs-3g, avahi, bash, curl, jq]
+        suggests: [docker-ce]
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  disable: true
+
+release:
+  disable: true

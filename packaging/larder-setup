@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Prepares a native install of Larder from /etc/larder/larder.env
+# and (re)starts its services. Safe to run again: it keeps plans and settings and
+# never touches a disk.
+#   sudo larder-setup             # after editing the settings
+#   sudo larder-setup --no-start  # folders only (run by the package)
+set -euo pipefail
+ENV_FILE="${ENV_FILE:-/etc/larder/larder.env}"
+SHARE="${LARDER_SHARE:-/usr/share/larder}"
+USER_NAME=larder
+die() { echo "larder-setup: $*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "run with sudo"
+start=1
+[ "${1:-}" = --no-start ] && start=0
+
+[ -r "$ENV_FILE" ] || die "$ENV_FILE is missing"
+# Read only the two values needed here, without running the file as a script.
+value() { sed -n "s/^[[:space:]]*$1=//p" "$ENV_FILE" | tail -n1 | sed 's/^"\(.*\)"$/\1/'; }
+DATA_DIR="$(value DATA_DIR)"
+DATA_DIR="${DATA_DIR:-/srv/data}"
+LAN_SUBNETS="$(value LAN_SUBNETS)"
+
+getent passwd "$USER_NAME" >/dev/null || die "user $USER_NAME is missing; reinstall the package"
+"$SHARE/setup-data-dir.sh" "$DATA_DIR" "$SHARE/plans" "$USER_NAME" "$USER_NAME"
+# Group access to the settings file, which may hold nothing secret but is the
+# panel's.
+chgrp "$USER_NAME" "$ENV_FILE" && chmod 0640 "$ENV_FILE"
+
+# The units name /srv/data; another DATA_DIR needs its own writable paths.
+for unit in runner panel; do
+  dropin="/etc/systemd/system/larder-$unit.service.d/data-dir.conf"
+  if [ "$DATA_DIR" = /srv/data ]; then
+    rm -f "$dropin"
+    continue
+  fi
+  if [ "$unit" = runner ]; then
+    paths="$DATA_DIR/config $DATA_DIR/restored $DATA_DIR/dumps -/media -/run/media"
+  else
+    paths="$DATA_DIR/config/plans $DATA_DIR/config/templates $DATA_DIR/config/schedules $DATA_DIR/config/panel"
+  fi
+  install -d -m 0755 "$(dirname "$dropin")"
+  printf '# Written by larder-setup for DATA_DIR=%s\n[Service]\nReadWritePaths=\nReadWritePaths=%s\n' \
+    "$DATA_DIR" "$paths" > "$dropin"
+done
+
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload
+  systemctl enable --now udisks2.service 2>/dev/null || echo "warning: could not start udisks2" >&2
+fi
+if [ "$start" = 0 ]; then
+  exit 0
+fi
+[ -n "$LAN_SUBNETS" ] || die "set LAN_SUBNETS in $ENV_FILE first, e.g. LAN_SUBNETS=192.168.1.0/24"
+[ -d /run/systemd/system ] || die "systemd is not running; start the services yourself"
+systemctl enable larder-runner.service larder-panel.service
+systemctl restart larder-runner.service larder-panel.service
+echo "Larder is running. Open the panel and create the admin account straight away:"
+echo "the first person to reach a new panel claims it."

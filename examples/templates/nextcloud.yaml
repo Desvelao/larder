@@ -1,0 +1,71 @@
+# Example template for Nextcloud (official image) with MariaDB or MySQL. Copy it
+# to config/templates/ in the data folder (DATA_DIR, /srv/data by default) and
+# adapt it. For PostgreSQL, change mysql_dump to postgres_dump. Folder defaults
+# without a leading "/" are inside the data folder.
+template: 1
+name: Nextcloud
+description: Maintenance mode, database dump, files, maintenance mode off
+
+fields:
+  - id: drive
+    label: Backup drive
+    type: drive
+  - id: app_container
+    label: Nextcloud container
+    type: container
+    default: nextcloud
+  - id: db_container
+    label: Database container
+    type: container
+    default: nextcloud_db
+  - id: database
+    label: Database name
+    type: database
+    default: nextcloud
+  - id: data
+    label: Nextcloud data folder
+    type: folder
+    default: nextcloud/data
+  - id: config
+    label: Nextcloud config folder
+    type: folder
+    default: nextcloud/config
+
+plan:
+  version: 1
+  name: Nextcloud backup
+  target:
+    trusted_drives:
+      - ${drive}
+  checks:
+    min_free_after: 20GB
+    stop_on_error: true
+  steps:
+    # Always turned off again, even if a later step fails.
+    - name: Maintenance mode on
+      type: maintenance_on
+      container: ${app_container}
+      app: nextcloud
+    - name: Database
+      type: mysql_dump
+      container: ${db_container}
+      database: ${database}
+      dest: Databases/nextcloud/
+      retention:
+        keep_last: 6
+        keep_monthly: 12
+    - name: Files
+      type: copy
+      source: ${data}
+      dest: Nextcloud/data/
+    - name: Configuration
+      type: copy
+      source: ${config}
+      dest: Nextcloud/config/
+    - name: Maintenance mode off
+      type: maintenance_off
+      container: ${app_container}
+      app: nextcloud
+    - name: Verify copies
+      type: verify
+      sample_files: 200

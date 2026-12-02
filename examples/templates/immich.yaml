@@ -1,0 +1,61 @@
+# Example template for Immich. Copy it to config/templates/ in the data folder
+# (DATA_DIR, /srv/data by default) and adapt it: names, folders and defaults are
+# suggestions, not part of the program. Folder defaults without a leading "/"
+# are inside the data folder.
+template: 1
+name: Immich
+description: Database dump, then photos and videos
+
+fields:
+  - id: drive
+    label: Backup drive
+    type: drive
+  - id: db_container
+    label: Database container
+    type: container
+    default: immich_postgres
+  - id: database
+    label: Database name
+    type: database
+    default: immich
+  - id: library
+    label: Immich upload folder
+    type: folder
+    default: immich
+  - id: keep
+    label: Newest database dumps to keep
+    type: number
+    default: 6
+    min: 1
+    max: 60
+
+plan:
+  version: 1
+  name: Immich backup
+  target:
+    trusted_drives:
+      - ${drive}
+  checks:
+    min_free_after: 20GB
+    stop_on_error: true
+  steps:
+    - name: Photos database
+      type: postgres_dump
+      container: ${db_container}
+      database: ${database}
+      dest: Databases/immich/
+      # Older dumps are deleted after a successful run. Remove to keep them all.
+      retention:
+        keep_last: ${keep}
+        keep_monthly: 12
+    # Thumbnails and transcodes can be regenerated, so their subfolders are
+    # skipped; the ".immich" marker files are needed after a restore. Immich's
+    # own dumps in backups/ are skipped: the step above covers the database.
+    - name: Photos and videos
+      type: copy
+      source: ${library}
+      dest: Photos/
+      exclude: ["/thumbs/*/", "/encoded-video/*/", "/postgres/", "/backups/"]
+    - name: Verify copies
+      type: verify
+      sample_files: 200

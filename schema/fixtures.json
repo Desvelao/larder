@@ -1,0 +1,14 @@
+{
+  "name": {
+    "accept": ["Documents", "Photos & videos", " x ", "Año"],
+    "reject": ["", "   "]
+  },
+  "drivePath": {
+    "accept": ["Documents/", "a/b", "./a", "a/./b", ".hidden", "..a", "a..", ".larder-old", "Fotos año/"],
+    "reject": ["", "/abs", "..", "../a", "a/..", "a/../b", "a\\b", ".", "./", "./.", ".//", ".larder", "a/.Larder/b", "./.larder", "a\nb", "a\u0007b"]
+  },
+  "exclude": {
+    "accept": ["*.tmp", "/thumbs/*/", "+file", "a - b", "!keep", " + x"],
+    "reject": ["", "-x", "--delete", "- x", "+ x", "!"]
+  }
+}

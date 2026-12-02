@@ -1,0 +1,420 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Larder plan",
+  "description": "Editor help only. The runner's validator (internal/plan) is authoritative: it also checks symlinks, trusted drives and containers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "name",
+    "target",
+    "steps"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "name": {
+      "$ref": "#/$defs/stepName"
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trusted_drives"
+      ],
+      "properties": {
+        "trusted_drives": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/driveName"
+          }
+        },
+        "root": {
+          "anyOf": [
+            {
+              "const": "/"
+            },
+            {
+              "$ref": "#/$defs/drivePath"
+            }
+          ]
+        }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_free_after": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?\\s*([KMGTkmgt])?[Bb]$"
+        },
+        "stop_on_error": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "remind_after_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3650
+    },
+    "plug_and_go": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "drives"
+      ],
+      "properties": {
+        "drives": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/driveName"
+          },
+          "description": "Must also be in target.trusted_drives."
+        },
+        "eject": {
+          "enum": [
+            "on_success",
+            "always",
+            "never"
+          ],
+          "default": "on_success"
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/copy"
+          },
+          {
+            "$ref": "#/$defs/databaseDump"
+          },
+          {
+            "$ref": "#/$defs/sqliteSnapshot"
+          },
+          {
+            "$ref": "#/$defs/verify"
+          },
+          {
+            "$ref": "#/$defs/containerHook"
+          },
+          {
+            "$ref": "#/$defs/maintenanceHook"
+          },
+          {
+            "$ref": "#/$defs/custom"
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "custom": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type"
+      ],
+      "description": "A step type installed in config/step-types. Which keys apply depends on its kind.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/stepName"
+        },
+        "type": {
+          "type": "string",
+          "pattern": "^custom:[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "dest": {
+          "$ref": "#/$defs/drivePath"
+        },
+        "retention": {
+          "$ref": "#/$defs/retention"
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        }
+      }
+    },
+    "driveName": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+    },
+    "drivePath": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!(.*/)?\\.\\.(/|$))(?!(\\.(/+|$))+$)(?!(.*/)?\\.[lL][aA][rR][dD][eE][rR](/|$))[^\\\\\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "stepName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "\\S"
+    },
+    "sourcePath": {
+      "description": "Absolute path under the data folder (DATA_DIR) or one of the server's SOURCE_DIRS.",
+      "type": "string",
+      "pattern": "^/(?!(.*/)?\\.\\.(/|$)).+$"
+    },
+    "keepLast": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000,
+      "description": "Old key: recorded, deletes nothing. Use retention."
+    },
+    "copy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "source",
+        "dest"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/stepName"
+        },
+        "type": {
+          "const": "copy"
+        },
+        "source": {
+          "$ref": "#/$defs/sourcePath"
+        },
+        "dest": {
+          "$ref": "#/$defs/drivePath"
+        },
+        "exclude": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^(?!-|\\+ |!$)"
+          }
+        },
+        "snapshot": {
+          "type": "boolean",
+          "description": "A dated folder per run; unchanged files are hard links."
+        }
+      }
+    },
+    "databaseDump": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "database",
+        "dest"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "container"
+          ]
+        },
+        {
+          "required": [
+            "server"
+          ]
+        }
+      ],
+      "not": {
+        "required": [
+          "keep_last",
+          "retention"
+        ]
+      },
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/stepName"
+        },
+        "type": {
+          "enum": [
+            "postgres_dump",
+            "mysql_dump"
+          ]
+        },
+        "container": {
+          "$ref": "#/$defs/container",
+          "description": "A database that runs in this Docker container."
+        },
+        "server": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+          "description": "A database server on the host, by its name in the runner's databases file (/etc/larder/databases.yaml)."
+        },
+        "database": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]{0,62}$"
+        },
+        "dest": {
+          "$ref": "#/$defs/drivePath"
+        },
+        "keep_last": {
+          "$ref": "#/$defs/keepLast"
+        },
+        "retention": {
+          "$ref": "#/$defs/retention"
+        }
+      }
+    },
+    "sqliteSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "source",
+        "dest"
+      ],
+      "not": {
+        "required": [
+          "keep_last",
+          "retention"
+        ]
+      },
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/stepName"
+        },
+        "type": {
+          "const": "sqlite_snapshot"
+        },
+        "source": {
+          "$ref": "#/$defs/sourcePath"
+        },
+        "dest": {
+          "$ref": "#/$defs/drivePath"
+        },
+        "keep_last": {
+          "$ref": "#/$defs/keepLast"
+        },
+        "retention": {
+          "$ref": "#/$defs/retention"
+        }
+      }
+    },
+    "verify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "sample_files"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/stepName"
+        },
+        "type": {
+          "const": "verify"
+        },
+        "sample_files": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "Deletes older dumps of this step after a successful run.",
+      "properties": {
+        "keep_last": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "keep_monthly": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 240
+        },
+        "keep_yearly": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      }
+    },
+    "container": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+    },
+    "containerHook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "container"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/stepName"
+        },
+        "type": {
+          "enum": [
+            "container_stop",
+            "container_start"
+          ]
+        },
+        "container": {
+          "$ref": "#/$defs/container"
+        }
+      }
+    },
+    "maintenanceHook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "container",
+        "app"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/stepName"
+        },
+        "type": {
+          "enum": [
+            "maintenance_on",
+            "maintenance_off"
+          ]
+        },
+        "container": {
+          "$ref": "#/$defs/container"
+        },
+        "app": {
+          "enum": [
+            "nextcloud"
+          ]
+        }
+      }
+    }
+  }
+}

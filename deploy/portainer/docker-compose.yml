@@ -1,0 +1,14 @@
+# Graphical Docker management. Reachable on the LAN address only.
+name: portainer
+services:
+  portainer:
+    image: portainer/portainer-ce:lts@sha256:18616fff2998f8ca0e8ebe7f028658ae1682859cf43f212f81a849c1093ad639
+    container_name: portainer
+    restart: unless-stopped
+    ports:
+      - "${LAN_IP:?set LAN_IP to the server address, e.g. 192.168.1.10}:9443:9443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - data:/data
+volumes:
+  data:

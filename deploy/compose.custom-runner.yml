@@ -1,0 +1,15 @@
+# Opt-in: runs the runner from deploy/custom-runner/Dockerfile, under its own
+# image name so that building one does not overwrite the other. It is built on
+# the runner image compose.yml names (IMAGE_REPO, LARDER_VERSION):
+#   docker compose -f compose.yml -f compose.custom-runner.yml build --pull runner
+#   docker compose -f compose.yml -f compose.custom-runner.yml up -d
+# Running from source instead, build the base first and leave out --pull:
+#   docker compose build runner
+services:
+  runner:
+    image: larder-runner-custom
+    build:
+      context: ./custom-runner
+      dockerfile: Dockerfile
+      args:
+        BASE: ${IMAGE_REPO:-ghcr.io/OWNER}/larder-runner:${LARDER_VERSION:-latest}

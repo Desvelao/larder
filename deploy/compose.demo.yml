@@ -1,0 +1,50 @@
+# Demo override: production images, simulated drives, no host changes.
+# Use ./dev.sh demo, which provides the variables.
+services:
+  runner:
+    group_add: ["${DOCKER_GID}"]
+    # Simulated drives need no access to real disks.
+    cap_add: !reset []
+    device_cgroup_rules: !reset []
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DRIVE_BACKEND: fake
+      FAKE_DRIVES_DIR: /dev-drives
+      SOURCE_DIRS: ""
+      # Demo only: its step types belong to the user who started it.
+      STEP_TYPES_OWNER: "${PANEL_UID}"
+    # Replaces the real /srv/data, /media and D-Bus mounts.
+    volumes: !override
+      - ${DEMO_DIR}/data:${DATA_DIR:-/srv/data}:ro
+      - ${DEMO_DIR}/data/config:${DATA_DIR:-/srv/data}/config
+      - ${DEMO_DIR}/data/config/step-types:${DATA_DIR:-/srv/data}/config/step-types:ro
+      - ${DEMO_DIR}/data/restored:${DATA_DIR:-/srv/data}/restored
+      - ${DEMO_DIR}/data/dumps:${DATA_DIR:-/srv/data}/dumps
+      - ${DEMO_DIR}/drives:/dev-drives
+      - /var/run/docker.sock:/var/run/docker.sock
+      - socket:/run/larder
+
+  panel:
+    volumes: !override
+      - ${DEMO_DIR}/data/config/plans:${DATA_DIR:-/srv/data}/config/plans
+      - ${DEMO_DIR}/data/config/templates:${DATA_DIR:-/srv/data}/config/templates
+      - ${DEMO_DIR}/data/config/schedules:${DATA_DIR:-/srv/data}/config/schedules
+      - ${DEMO_DIR}/data/config/panel:${DATA_DIR:-/srv/data}/config/panel
+      - socket:/run/larder
+
+  # Stands in for the Immich database.
+  postgres:
+    image: postgres:16-alpine
+    container_name: serverdemo_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: immich
+    volumes:
+      - ../dev/postgres-seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "immich"]
+      interval: 2s
+      retries: 30

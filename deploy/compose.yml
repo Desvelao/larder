@@ -1,0 +1,104 @@
+# Production stack. Copy .env.example to .env, then, from this folder:
+#   docker compose up -d            # published images (IMAGE_REPO, LARDER_VERSION)
+#   docker compose up -d --build    # or build them from this source tree
+name: larder
+
+services:
+  # The only privileged component. It has no network at all and is reached
+  # through a Unix socket. Access to the Docker socket makes it root-equivalent.
+  runner:
+    build: { context: .., dockerfile: docker/runner.Dockerfile }
+    image: ${IMAGE_REPO:-ghcr.io/OWNER}/larder-runner:${LARDER_VERSION:-latest}
+    restart: unless-stopped
+    # Custom step types that need a network: see compose.network.yml.
+    network_mode: none
+    # Reaps processes that custom step scripts leave behind.
+    init: true
+    # Plans may never stop or change the backup system itself.
+    labels: { larder.protected: "true" }
+    # Time to start containers a plan has stopped, or to finish formatting a
+    # drive (at most 10 minutes), before the runner is killed.
+    stop_grace_period: 11m
+    # Ubuntu's AppArmor profile for containers blocks D-Bus, which the runner
+    # needs to talk to udisks2. No extra capabilities are required.
+    security_opt: ["apparmor:unconfined", "no-new-privileges:true"]
+    # Drive health (SMART). Disks are opened read-only, but SYS_RAWIO lets raw
+    # commands through to any SCSI/SATA/USB disk, so this is not a hard limit.
+    # Remove these two lines to do without health readings.
+    cap_add: [SYS_RAWIO]
+    device_cgroup_rules: ["b 8:* r"]
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      DATA_DIR: ${DATA_DIR:-/srv/data}
+      # Other folders plans may back up, comma-separated (see .env.example).
+      # Mount each one below, read-only and at the same path.
+      SOURCE_DIRS: ${SOURCE_DIRS:-}
+      DRIVE_BACKEND: udisks
+      RUNNER_SOCKET: /run/larder/runner.sock
+      SOCKET_GID: ${PANEL_GID:-1000}
+      # Owner of restored files and of scheduled database dumps, which are
+      # written to restored/ and dumps/ in the data folder.
+      RESTORE_OWNER: "${PANEL_UID:-1000}:${PANEL_GID:-1000}"
+    volumes:
+      - ${DATA_DIR:-/srv/data}:${DATA_DIR:-/srv/data}:ro
+      - ${DATA_DIR:-/srv/data}/config:${DATA_DIR:-/srv/data}/config
+      # Custom step types. Their scripts run in this container with all of its
+      # rights, so only root on the server should write here. The panel never
+      # mounts this folder.
+      - ${DATA_DIR:-/srv/data}/config/step-types:${DATA_DIR:-/srv/data}/config/step-types:ro
+      - ${DATA_DIR:-/srv/data}/restored:${DATA_DIR:-/srv/data}/restored
+      - ${DATA_DIR:-/srv/data}/dumps:${DATA_DIR:-/srv/data}/dumps
+      # A sqlite_snapshot step on a database in WAL mode needs its folder
+      # writable (SQLite updates the -shm file even to read). Add for example:
+      # - ${DATA_DIR:-/srv/data}/apps/myapp:${DATA_DIR:-/srv/data}/apps/myapp
+      # Folders named in SOURCE_DIRS, for example:
+      # - /mnt/media:/mnt/media:ro
+      # Drives mounted by udisks2 on the host appear here.
+      - type: bind
+        source: /media
+        target: /media
+        bind: { propagation: rslave }
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+      # Disk device nodes, including drives plugged in later.
+      - /dev:/dev:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - socket:/run/larder
+      # Database servers on the host (dump steps with "server:"): the list and
+      # each server's socket folder. The runner image has no database clients;
+      # add them with compose.custom-runner.yml. See "Databases on the host" in
+      # the README.
+      # - /etc/larder/databases.yaml:/etc/larder/databases.yaml:ro
+      # - /etc/larder/secrets:/etc/larder/secrets:ro
+      # - /run/postgresql:/run/postgresql
+      # - /run/mysqld:/run/mysqld
+
+  # Web panel: unprivileged, no Docker socket, no drives.
+  panel:
+    build: { context: .., dockerfile: docker/panel.Dockerfile }
+    image: ${IMAGE_REPO:-ghcr.io/OWNER}/larder-panel:${LARDER_VERSION:-latest}
+    restart: unless-stopped
+    depends_on: [runner]
+    labels: { larder.protected: "true" }
+    user: "${PANEL_UID:-1000}:${PANEL_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      DATA_DIR: ${DATA_DIR:-/srv/data}
+      PANEL_LISTEN: ":8443"
+      LAN_SUBNETS: ${LAN_SUBNETS:?set LAN_SUBNETS, e.g. 192.168.1.0/24}
+      PANEL_HOSTNAMES: "${PANEL_HOSTNAMES:-server.local},${LAN_IP}"
+      RUNNER_SOCKET: /run/larder/runner.sock
+    ports:
+      # Published on the LAN address only. Never forward this port on the router.
+      - "${LAN_IP:?set LAN_IP to the server address, e.g. 192.168.1.10}:${PANEL_PORT:-443}:8443"
+    volumes:
+      - ${DATA_DIR:-/srv/data}/config/plans:${DATA_DIR:-/srv/data}/config/plans
+      - ${DATA_DIR:-/srv/data}/config/templates:${DATA_DIR:-/srv/data}/config/templates
+      - ${DATA_DIR:-/srv/data}/config/schedules:${DATA_DIR:-/srv/data}/config/schedules
+      - ${DATA_DIR:-/srv/data}/config/panel:${DATA_DIR:-/srv/data}/config/panel
+      - socket:/run/larder
+
+volumes:
+  socket:

@@ -1,0 +1,12 @@
+# A "folder" step type: the script looks after $SB_DEST by itself. No other step
+# of a plan may write there. Nothing is deleted: a file that differs is replaced
+# unless the drive's is newer, and the step fails, copying nothing, if the drive
+# has a file where the server has a folder (or the reverse, or a link).
+#   - {name: Other, type: "custom:checksum-copy", dest: Checked/, params: {folder: /srv/data/other}}
+version: 1
+title: Copy comparing contents
+description: Copies a folder, comparing file contents instead of dates. Replaces differing files unless newer on the drive
+kind: folder
+params:
+  - {name: folder, label: Folder on the server, type: folder, required: true}
+run: copy.sh

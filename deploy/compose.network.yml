@@ -1,0 +1,7 @@
+# Opt-in: gives the runner a network, for custom step types with "network: true".
+#   docker compose -f compose.yml -f compose.network.yml up -d --build
+# The runner is root and holds the Docker socket, so with this override it is no
+# longer cut off from other machines. Leave it out unless a step type needs it.
+services:
+  runner:
+    network_mode: bridge

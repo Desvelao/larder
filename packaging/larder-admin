@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Runs a panel command as the panel's user with its settings:
+#   sudo larder-admin reset-password <username>
+#   sudo larder-admin reset-networks
+set -euo pipefail
+ENV_FILE="${ENV_FILE:-/etc/larder/larder.env}"
+[ "$(id -u)" = 0 ] || { echo "run with sudo" >&2; exit 1; }
+[ "$#" -gt 0 ] || { echo "usage: larder-admin reset-password <user> | reset-networks" >&2; exit 2; }
+env=()
+while IFS= read -r line; do
+  [[ "$line" =~ ^[A-Z_][A-Z0-9_]*= ]] && env+=("$line")
+done < "$ENV_FILE"
+exec runuser -u larder -- env -i PATH=/usr/bin:/bin "${env[@]}" \
+  "${LARDER_PANEL:-/usr/bin/larder-panel}" "$@"

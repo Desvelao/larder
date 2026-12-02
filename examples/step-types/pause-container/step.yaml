@@ -1,0 +1,12 @@
+# An "action" step type: run.sh acts now and undo.sh runs when the run ends,
+# however it ends. Put it before the steps that need the application quiet.
+#   - {name: Quiet app, type: "custom:pause-container", params: {container: myapp}}
+version: 1
+title: Pause a container
+description: Freezes a container's processes while the backup runs
+kind: action
+timeout: 1m
+params:
+  - {name: container, label: Container, type: container, required: true}
+run: run.sh
+undo: undo.sh

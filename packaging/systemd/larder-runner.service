@@ -1,0 +1,54 @@
+# The only privileged part of Larder: copies to trusted drives, talks to
+# udisks2 over D-Bus and, for dump and container steps, to Docker. The panel
+# reaches it through /run/larder/runner.sock.
+[Unit]
+Description=Larder runner
+Documentation=file:///usr/share/doc/larder/INSTALL.md
+Wants=udisks2.service
+After=udisks2.service docker.service local-fs.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/larder/larder.env
+Environment=DRIVE_BACKEND=udisks RUNNER_SOCKET=/run/larder/runner.sock
+Environment=SOCKET_GID=larder RESTORE_OWNER=larder:larder
+ExecStart=/usr/bin/larder-runner
+Restart=on-failure
+RestartSec=5s
+# Time to start containers a plan has stopped, or to finish formatting a drive
+# (at most 10 minutes), before the runner is killed. Only the runner gets
+# SIGTERM; scripts it started are killed when it is done.
+TimeoutStopSec=11min
+KillMode=mixed
+UMask=0022
+
+# The socket folder must be reachable by the panel's user; the socket itself is
+# 0660 and belongs to the larder group.
+RuntimeDirectory=larder
+RuntimeDirectoryMode=0755
+
+# No network at all, as with network_mode: none in Docker. Custom step types
+# that need one: see network.conf.example.
+PrivateNetwork=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+# Unix sockets (D-Bus, Docker, the panel) and netlink only.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+# Everything read-only except what the runner writes. Data under DATA_DIR and
+# SOURCE_DIRS (including /home) stays readable. larder-setup adds a drop-in when DATA_DIR is not /srv/data.
+ProtectSystem=strict
+ReadWritePaths=/srv/data/config /srv/data/restored /srv/data/dumps
+# Drives mounted by udisks2: /media with the udev rule, /run/media without.
+ReadWritePaths=-/media -/run/media
+
+[Install]
+WantedBy=multi-user.target

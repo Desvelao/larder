@@ -1,0 +1,16 @@
+{
+  "id": "/",
+  "name": "__APP_NAME__",
+  "short_name": "__APP_NAME__",
+  "description": "Back up a server to trusted USB drives.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#0f6e64",
+  "background_color": "#f3f4f1",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
